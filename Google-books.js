@@ -1,17 +1,21 @@
 document.addEventListener("DOMContentLoaded", function () {
+    // URL base da Google Books API 
     const GOOGLE_BOOKS_API = 'https://www.googleapis.com/books/v1/volumes?q=';
     
     // --- Funções de Ajuda ---
 
-    // 1. Função que cria o card do livro (REVERTIDA PARA CRIAR APENAS OS DETALHES)
-    // O JS agora cuida da imagem separadamente.
-    function createBookCardDetails(info) {
+    // 1. Função que cria o card do livro (AGORA COM METADADOS ADICIONAIS)
+    function createBookCard(info) {
         var card = document.createElement('div');
-        // Usa uma classe que você pode estilizar para o bloco de texto/detalhes
-        card.className = 'book-card-details-block'; 
-        
+        card.className = 'book-card-container'; 
+
+        var img = document.createElement('img');
+        img.src = info.image || 'https://via.placeholder.com/100x150?text=Livro';
+        img.alt = info.title || 'Capa do livro';
+        img.className = 'book-card-image';
+
         var details = document.createElement('div');
-        details.className = 'book-card-details-only';
+        details.className = 'book-card-details';
         
         var title = document.createElement('h4');
         title.textContent = info.title || 'Título desconhecido';
@@ -28,21 +32,28 @@ document.addEventListener("DOMContentLoaded", function () {
         var metadata = document.createElement('ul');
         metadata.className = 'book-card-metadata';
 
+        // Autor(es)
         if (info.authors) {
              var authorsItem = document.createElement('li');
              authorsItem.innerHTML = '<strong>Autor(es):</strong> ' + info.authors.join(', ');
              metadata.appendChild(authorsItem);
         }
+
+        // Ano de Publicação
         if (info.publishedDate) {
             var dateItem = document.createElement('li');
             dateItem.innerHTML = '<strong>Publicação:</strong> ' + info.publishedDate.substring(0, 4);
             metadata.appendChild(dateItem);
         }
+
+        // ISBN
         if (info.isbn) {
             var isbnItem = document.createElement('li');
             isbnItem.innerHTML = '<strong>ISBN:</strong> ' + info.isbn;
             metadata.appendChild(isbnItem);
         }
+        
+        // Link para Compra/Visualização
         if (info.infoLink) {
             var linkItem = document.createElement('li');
             var link = document.createElement('a');
@@ -54,12 +65,13 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         details.appendChild(metadata); 
+        card.appendChild(img);
         card.appendChild(details);
 
         return card;
     }
 
-    // 2. Função para buscar dados do livro na Google Books API (sem alterações funcionais)
+    // 2. Função para buscar dados do livro na Google Books API
     async function fetchBookData(queryTitle) {
         if (!queryTitle) return null;
 
@@ -87,8 +99,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 return {
                     title: book.title,
                     description: book.description,
-                    // Tenta a melhor resolução de imagem
-                    image: book.imageLinks?.extraLarge || book.imageLinks?.large || book.imageLinks?.thumbnail || book.imageLinks?.smallThumbnail, 
+                    image: book.imageLinks?.thumbnail || book.imageLinks?.smallThumbnail,
                     authors: book.authors, 
                     publishedDate: book.publishedDate, 
                     isbn: isbnValue,
@@ -103,7 +114,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return null;
     }
 
-    // --- Lógica Principal (COM ALTERAÇÕES) ---
+    // --- Lógica Principal ---
 
     var postBody = document.querySelector('.post-body');
     const rawArticleTitle = "<data:blog.pageName/>".trim(); 
@@ -123,55 +134,31 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
-    // 2. Busca o livro e processa os dados
+    // 2. BUSCA TÍTULOS H2/H3 QUE CONTENHAM "INFORMAÇÕES DO LIVRO"
+    var headings = postBody.querySelectorAll('h2, h3');
+    var found = false;
+    // 💡 CORREÇÃO: Nova expressão regular para procurar "informações do livro"
+    var regexInfoLivro = /^\s*informações do livro\s*[:;.\-–—]*/i; 
+
+    // 3. Executa a busca e insere o card de forma assíncrona
     fetchBookData(articleTitle).then(bookInfo => {
         if (!bookInfo) {
             console.warn('Processamento de busca falhou ou livro não encontrado na API.');
             return; 
         }
-        
-        // PARTE A: SUBSTITUIR A IMAGEM DE DESTAQUE DENTRO DO POST-BODY
-        const featuredImageElement = postBody.querySelector('img'); // Pega a primeira imagem no corpo do post
-        
-        if (featuredImageElement &amp;&amp; bookInfo.image) {
-            featuredImageElement.src = bookInfo.image;
-            featuredImageElement.alt = bookInfo.title || featuredImageElement.alt;
-            // Adiciona uma classe para estilização específica se necessário
-            featuredImageElement.classList.add('book-cover-in-post'); 
-            console.log('Imagem de destaque substituída pela capa do livro.');
-        } else {
-            console.warn('Primeira imagem no post-body não encontrada ou capa do livro indisponível.');
-        }
-
-
-        // PARTE B: INSERIR O RESTANTE DO CONTEÚDO (DETALHES)
-        
-        // 3. Busca títulos h2/h3 que contenham "Informações do Livro"
-        var headings = postBody.querySelectorAll('h2, h3');
-        var found = false;
-        var regexInfoLivro = /^\s*informações do livro\s*[:;.\-–—]*/i; 
 
         headings.forEach(function (el) {
             var text = el.textContent.trim().replace(/\s+/g, ' ');
+            // Usa a nova expressão regular
             if (regexInfoLivro.test(text)) {
-                
-                // NOVO: Cria apenas o card de DETALHES (sem a imagem, que já foi substituída)
-                var card = createBookCardDetails({
-                    title: bookInfo.title,
-                    description: bookInfo.description,
-                    authors: bookInfo.authors, 
-                    publishedDate: bookInfo.publishedDate, 
-                    isbn: bookInfo.isbn,
-                    infoLink: bookInfo.infoLink
-                });
-                
+                var card = createBookCard(bookInfo);
                 el.insertAdjacentElement('afterend', card);
                 found = true;
             }
         });
 
         if (!found) {
-            console.warn('Nenhum título "Informações do Livro" encontrado para inserir os detalhes.');
+            console.warn('Nenhum título "Informações do Livro" encontrado para inserir o card.');
         }
     });
 });
